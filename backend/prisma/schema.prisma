@@ -1,0 +1,429 @@
+// AutoDash - Prisma Schema
+// PostgreSQL 16 | Prisma 5
+
+generator client {
+  provider = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  USER
+}
+
+enum FuelType {
+  GASOLINE
+  DIESEL
+  HYBRID
+  ELECTRIC
+  LPG
+  CNG
+  HYDROGEN
+}
+
+enum TripStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum AlertSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum AlertStatus {
+  ACTIVE
+  ACKNOWLEDGED
+  RESOLVED
+}
+
+enum MaintenanceStatus {
+  PENDING
+  COMPLETED
+  OVERDUE
+  SCHEDULED
+}
+
+enum MaintenanceType {
+  OIL_CHANGE
+  FILTER_AIR
+  FILTER_OIL
+  FILTER_FUEL
+  FILTER_CABIN
+  BRAKE_PADS
+  BRAKE_ROTORS
+  BATTERY
+  TIRES_ROTATION
+  TIRES_REPLACEMENT
+  TIMING_BELT
+  SPARK_PLUGS
+  COOLANT_FLUSH
+  TRANSMISSION_FLUID
+  WHEEL_ALIGNMENT
+  GENERAL_INSPECTION
+  CUSTOM
+}
+
+enum DiagnosticCodeStatus {
+  ACTIVE
+  PENDING
+  HISTORY
+  CLEARED
+}
+
+enum NotificationType {
+  ALERT
+  MAINTENANCE
+  TRIP
+  SYSTEM
+  DIAGNOSTIC
+}
+
+enum ConnectionType {
+  OBD2_BLUETOOTH
+  OBD2_WIFI
+  OBD2_USB
+  ESP32_MQTT
+  GPS_TRACKER
+  DASHCAM
+  BLE_SENSOR
+  MQTT_GENERIC
+  CAN_BUS
+  TELTONIKA
+  SIMULATED
+}
+
+// ============================================================
+// USER & AUTH
+// ============================================================
+
+model User {
+  id              String    @id @default(uuid())
+  email           String    @unique
+  password        String
+  firstName       String
+  lastName        String
+  role            Role      @default(USER)
+  isActive        Boolean   @default(true)
+  isEmailVerified Boolean   @default(false)
+  avatarUrl       String?
+  phone           String?
+  timezone        String    @default("UTC")
+  locale          String    @default("en")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  lastLoginAt     DateTime?
+  vehicles        Vehicle[]
+  refreshTokens   RefreshToken[]
+  notifications   Notification[]
+
+  @@map("users")
+  @@index([email])
+}
+
+model RefreshToken {
+  id          String    @id @default(uuid())
+  token       String    @unique
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime  @default(now())
+
+  @@map("refresh_tokens")
+  @@index([userId])
+  @@index([token])
+}
+
+// ============================================================
+// VEHICLE
+// ============================================================
+
+model Vehicle {
+  id              String        @id @default(uuid())
+  userId          String
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  alias           String
+  make            String
+  model           String
+  year            Int
+  vin             String?       @unique
+  licensePlate    String?
+  color           String?
+  engineSize      Float?
+  engineCode      String?
+  fuelType        FuelType      @default(GASOLINE)
+  transmission    String?
+  drivetrain      String?
+  model3dType     String        @default("sedan")
+  model3dId       String?
+  vehicleModel3D  VehicleModel3D? @relation(fields: [model3dId], references: [id])
+  connectionType  ConnectionType @default(OBD2_BLUETOOTH)
+  deviceAddress   String?
+  devicePort      Int?
+  isActive        Boolean       @default(true)
+  isConnected     Boolean       @default(false)
+  lastSeenAt      DateTime?
+  odometerKm      Float         @default(0)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  telemetrySamples TelemetrySample[]
+  trips            Trip[]
+  diagnosticCodes  DiagnosticCode[]
+  maintenances     Maintenance[]
+  alerts           Alert[]
+  configuration    VehicleConfiguration?
+
+  @@map("vehicles")
+  @@index([userId])
+  @@index([vin])
+}
+
+// ============================================================
+// TELEMETRY
+// ============================================================
+
+model TelemetrySample {
+  id              String    @id @default(uuid())
+  vehicleId       String
+  vehicle         Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  timestamp       DateTime  @default(now())
+  source          String    @default("obd2")
+
+  // Motion
+  speed           Float?
+  rpm             Float?
+
+  // Engine
+  engineTemp      Float?
+  intakeTemp      Float?
+  engineLoad      Float?
+  throttlePos     Float?
+  mafFlow         Float?
+  manifoldPress   Float?
+  timingAdvance   Float?
+
+  // Fuel
+  fuelLevel       Float?
+  fuelInstant     Float?
+  fuelAverage     Float?
+  shortFuelTrim   Float?
+  longFuelTrim    Float?
+
+  // Electrical
+  batteryVoltage  Float?
+
+  // Diagnostics flags
+  checkEngine     Boolean   @default(false)
+  dtcCount        Int       @default(0)
+
+  // GPS
+  latitude        Float?
+  longitude       Float?
+  altitude        Float?
+  gpsSpeed        Float?
+  gpsBearing      Float?
+
+  // Runtime
+  runtimeSeconds  Int?
+
+  @@map("telemetry_samples")
+  @@index([vehicleId, timestamp(sort: Desc)])
+  @@index([timestamp])
+}
+
+// ============================================================
+// TRIPS
+// ============================================================
+
+model Trip {
+  id              String      @id @default(uuid())
+  vehicleId       String
+  vehicle         Vehicle     @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  status          TripStatus  @default(ACTIVE)
+  startAt         DateTime    @default(now())
+  endAt           DateTime?
+  distanceKm      Float?
+  durationSeconds Int?
+  avgSpeedKmh     Float?
+  maxSpeedKmh     Float?
+  avgRpm          Float?
+  maxRpm          Float?
+  avgEngineTemp   Float?
+  maxEngineTemp   Float?
+  fuelUsedL       Float?
+  avgFuelL100km   Float?
+  startLat        Float?
+  startLng        Float?
+  endLat          Float?
+  endLng          Float?
+  ecoScore        Float?
+  notes           String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@map("trips")
+  @@index([vehicleId, startAt(sort: Desc)])
+  @@index([status])
+}
+
+// ============================================================
+// DIAGNOSTICS
+// ============================================================
+
+model DiagnosticCode {
+  id            String                @id @default(uuid())
+  vehicleId     String
+  vehicle       Vehicle               @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  code          String
+  description   String
+  status        DiagnosticCodeStatus  @default(ACTIVE)
+  severity      AlertSeverity         @default(WARNING)
+  freezeFrame   Json?
+  firstSeenAt   DateTime              @default(now())
+  lastSeenAt    DateTime              @default(now())
+  clearedAt     DateTime?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  @@map("diagnostic_codes")
+  @@index([vehicleId, status])
+  @@index([code])
+}
+
+// ============================================================
+// MAINTENANCE
+// ============================================================
+
+model Maintenance {
+  id                  String            @id @default(uuid())
+  vehicleId           String
+  vehicle             Vehicle           @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  type                MaintenanceType
+  title               String
+  description         String?
+  status              MaintenanceStatus @default(PENDING)
+  dueDate             DateTime?
+  dueOdometerKm       Float?
+  completedAt         DateTime?
+  completedOdometerKm Float?
+  costAmount          Float?
+  costCurrency        String            @default("USD")
+  shopName            String?
+  shopAddress         String?
+  technicianName      String?
+  invoiceUrl          String?
+  notes               String?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  @@map("maintenances")
+  @@index([vehicleId, status])
+  @@index([dueDate])
+}
+
+// ============================================================
+// ALERTS
+// ============================================================
+
+model Alert {
+  id              String        @id @default(uuid())
+  vehicleId       String
+  vehicle         Vehicle       @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  title           String
+  message         String
+  severity        AlertSeverity
+  status          AlertStatus   @default(ACTIVE)
+  triggerKey      String?
+  triggerValue    Float?
+  threshold       Float?
+  acknowledgedAt  DateTime?
+  resolvedAt      DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@map("alerts")
+  @@index([vehicleId, status])
+  @@index([severity])
+  @@index([createdAt(sort: Desc)])
+}
+
+// ============================================================
+// NOTIFICATIONS
+// ============================================================
+
+model Notification {
+  id        String              @id @default(uuid())
+  userId    String
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  message   String
+  isRead    Boolean             @default(false)
+  linkType  String?
+  linkId    String?
+  metadata  Json?
+  readAt    DateTime?
+  createdAt DateTime            @default(now())
+
+  @@map("notifications")
+  @@index([userId, isRead])
+  @@index([createdAt(sort: Desc)])
+}
+
+// ============================================================
+// 3D VEHICLE MODELS
+// ============================================================
+
+model VehicleModel3D {
+  id            String    @id @default(uuid())
+  name          String
+  slug          String    @unique
+  description   String?
+  glbPath       String
+  thumbnailPath String?
+  hotspots      Json      @default("[]")
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  vehicles      Vehicle[]
+
+  @@map("vehicle_models_3d")
+}
+
+// ============================================================
+// VEHICLE CONFIGURATION
+// ============================================================
+
+model VehicleConfiguration {
+  id                        String    @id @default(uuid())
+  vehicleId                 String    @unique
+  vehicle                   Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  maxRpm                    Float     @default(6500)
+  maxEngineTemp             Float     @default(110)
+  minBatteryVoltage         Float     @default(12.0)
+  maxSpeed                  Float     @default(200)
+  enabledPids               String[]  @default(["010C","010D","0105","010F","0142","0104","0111","0110"])
+  pollingIntervalMs         Int       @default(500)
+  fuelTankLiters            Float     @default(50)
+  enableAlerts              Boolean   @default(true)
+  enableMaintenanceReminders Boolean  @default(true)
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+
+  @@map("vehicle_configurations")
+}
