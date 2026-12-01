@@ -1,0 +1,1 @@
+﻿{"vehicleId":"1f7fb923-515e-4483-989c-5e3eec5036e9","timestamp":"2026-12-01T14:26:27Z","source":"test","checkEngine":false,"dtcCount":0,"data":{"speed":72.5,"rpm":2900,"engineTemp":91.2,"intakeTemp":22.8,"batteryVoltage":14.3,"engineLoad":50.0,"throttlePosition":25.0,"mafFlow":9.5,"manifoldPressure":104.0,"fuelInstant":8.5,"fuelAverage":9.1,"runtime":5678}}
