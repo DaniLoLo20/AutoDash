@@ -1,0 +1,17 @@
+# Mosquitto ACL Configuration - AutoDash
+# Pattern-based access control
+
+# Backend service - full access
+user autodash
+topic readwrite autodash/#
+topic readwrite $SYS/#
+
+# OBD Service - publish telemetry only
+user obd-service
+topic write autodash/vehicles/+/telemetry
+topic write autodash/vehicles/+/diagnostics
+topic write autodash/vehicles/+/status
+topic readwrite autodash/vehicles/+/commands
+
+# Health check topics
+topic readwrite health/#
